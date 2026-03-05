@@ -382,6 +382,13 @@ class ServerManager {
   .fi-icon{font-size:17px;flex-shrink:0;width:22px;text-align:center}
   .fn-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .fi-sz,.fi-dt{font-size:12px;color:var(--muted);text-align:right}
+  .sh{cursor:pointer;display:flex;align-items:center;gap:4px;justify-content:flex-end;user-select:none;transition:color .15s}
+  .sh:hover{color:var(--text)}
+  .sh.asc,.sh.desc{color:var(--accent)}
+  .sh-name{cursor:pointer;user-select:none;transition:color .15s;display:flex;align-items:center;gap:4px}
+  .sh-name:hover{color:var(--text)}
+  .sh-name.asc,.sh-name.desc{color:var(--accent)}
+  .sort-arrow{font-size:10px;opacity:.7}
   .empty,.loading{text-align:center;padding:56px 20px;color:var(--muted);font-size:14px}
   .ei{font-size:38px;margin-bottom:10px}
   .err{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#fca5a5;padding:11px 15px;border-radius:var(--radius);margin-bottom:14px;font-size:13px;line-height:1.5;word-break:break-all}
@@ -430,6 +437,7 @@ class ServerManager {
 
 <script>
 let ctxPath='', bcStack=[], selMode=false, selMap=new Map();
+let sortCol='name', sortDir='asc', currentItems=[], currentParent=null;
 
 function toggleSel(){
   selMode=!selMode;
@@ -441,6 +449,33 @@ function toggleSel(){
 
 function clearSel(){
   selMap.clear(); updateBar(); rerender();
+}
+
+function setSort(col){
+  if(sortCol===col) sortDir=sortDir==='asc'?'desc':'asc';
+  else{sortCol=col;sortDir=col==='modified'?'desc':'asc';}
+  renderFiles(currentItems, currentParent);
+}
+
+function sortItems(items){
+  const dirs=items.filter(i=>i.isDir);
+  const files=items.filter(i=>!i.isDir);
+  const cmp=(a,b)=>{
+    let av,bv;
+    if(sortCol==='name'){av=a.name.toLowerCase();bv=b.name.toLowerCase();}
+    else if(sortCol==='size'){av=a.size||0;bv=b.size||0;}
+    else{av=a.modified||'';bv=b.modified||'';}
+    if(av<bv)return sortDir==='asc'?-1:1;
+    if(av>bv)return sortDir==='asc'?1:-1;
+    return 0;
+  };
+  // Folder selalu di atas, sort internal sendiri
+  return [...dirs.sort(cmp), ...files.sort(cmp)];
+}
+
+function arw(col){
+  if(sortCol!==col) return '<span class="sort-arrow">⇅</span>';
+  return sortDir==='asc'?'<span class="sort-arrow">↑</span>':'<span class="sort-arrow">↓</span>';
 }
 
 function toggleFile(path,name,el){
@@ -589,13 +624,21 @@ function renderBC(){
 }
 
 function renderFiles(items,parent){
+  if(items) { currentItems=items; currentParent=parent; }
+  else { items=currentItems; parent=currentParent; }
   const fl=document.getElementById('fl');
   if(!items||items.length===0){
     fl.innerHTML='<div class="empty"><div class="ei">📭</div>Folder kosong</div>'; return;
   }
+  const sorted=sortItems(items);
+  const nc=col=>sortCol===col?`sh-name ${sortDir}`:'sh-name';
+  const sc=col=>sortCol===col?`sh ${sortDir}`:'sh';
   let html=`<div class="fl-head ${selMode?'with-chk':'no-chk'}">`;
   if(selMode) html+=`<div id="chk-all" class="chk" onclick="toggleAll()" style="cursor:pointer"></div>`;
-  html+=`<div>Nama</div><div style="text-align:right">Ukuran</div><div style="text-align:right">Diubah</div></div>`;
+  html+=`<div class="${nc('name')}" onclick="setSort('name')">Nama ${arw('name')}</div>`;
+  html+=`<div class="${sc('size')}" onclick="setSort('size')" style="justify-content:flex-end">Ukuran ${arw('size')}</div>`;
+  html+=`<div class="${sc('modified')}" onclick="setSort('modified')" style="justify-content:flex-end">Diubah ${arw('modified')}</div>`;
+  html+=`</div>`;
 
   if(parent!=null&&parent!=undefined){
     const sp=sq(parent);
@@ -604,7 +647,7 @@ function renderFiles(items,parent){
       <div class="fi-sz">-</div><div class="fi-dt">-</div></div>`;
   }
 
-  for(const it of items){
+  for(const it of sorted){
     const icon=it.isDir?'📂':fileIcon(it.name);
     const sz=it.isDir?'-':fmtSz(it.size);
     const dt=fmtDt(it.modified);
